@@ -480,7 +480,7 @@
   };
   var STORE_KEY = "champions-sim-mobile-v1";
   var PARTY_KEY = "champions-sim-parties-v1";
-  var VER = true ? `?v=${"89924c0daf"}` : "";
+  var VER = true ? `?v=${"b11acd63ee"}` : "";
   var DEX = null;
   var L = { species: /* @__PURE__ */ new Map(), moves: /* @__PURE__ */ new Map(), items: /* @__PURE__ */ new Map(), speciesById: /* @__PURE__ */ new Map(), itemById: /* @__PURE__ */ new Map() };
   var state = { mode: "singles", pickMode: "ai", teams: [[], []], n: 500, tab: 0 };
@@ -887,15 +887,38 @@
   function renderPartyList() {
     const list = loadParties();
     const box = $("#partyList");
-    if (!list.length) {
-      box.innerHTML = '<p class="hint">\u4FDD\u5B58\u3057\u305F\u30D1\u30FC\u30C6\u30A3\u30FC\u306F\u307E\u3060\u3042\u308A\u307E\u305B\u3093\u3002</p>';
-      return;
-    }
-    box.innerHTML = list.map((p, i) => `<div class="partyrow" data-i="${i}">
+    const mk = modeKey();
+    const tpls = (DEX.templates && DEX.templates[mk] || []).map((ids) => ids.filter((id) => L.speciesById.has(id))).filter((ids) => ids.length);
+    const jaOf = (id) => L.speciesById.get(id).ja;
+    const fillIcon = (id) => slotIcon({ species: id, item: usageOf(L.speciesById.get(id))?.fill?.item || "" });
+    const tplHTML = tpls.length ? `<h4 class="tplhead">\u30C6\u30F3\u30D7\u30EC\uFF08${state.mode === "doubles" ? "\u30C0\u30D6\u30EB" : "\u30B7\u30F3\u30B0\u30EB"}\uFF09</h4>
+		<p class="hint">\u4F7F\u7528\u7387\u7D71\u8A08\u3067\u300C\u3088\u304F\u540C\u3058\u30D1\u30FC\u30C6\u30A3\u30FC\u306B\u3044\u308B\u300D\u30DD\u30B1\u30E2\u30F3\u3092\u7D44\u307F\u5408\u308F\u305B\u305F\u4E26\u3073\u3067\u3059\uFF08\u5B9F\u5728\u306E\u8AB0\u304B\u306E\u30D1\u30FC\u30C6\u30A3\u30FC\u3067\u306F\u3042\u308A\u307E\u305B\u3093\uFF09\u3002\u6280\u30FB\u6301\u3061\u7269\u306A\u3069\u306F\u63A1\u7528\u73871\u4F4D\u306E\u578B\u3067\u5165\u308A\u307E\u3059\u3002</p>
+		${tpls.map((ids, k) => `<div class="partyrow tpl" data-k="${k}">
+		<div class="pmain"><b>${esc(jaOf(ids[0]))}\u8EF8</b><small>${ids.map((id) => esc(jaOf(id))).join("\u30FB")}</small>
+		<div class="picons">${ids.map((id) => iconHTML(fillIcon(id))).join("")}</div></div>
+		<div class="pbtns"><button class="mini tload" data-t="0">A\u306B</button><button class="mini tload" data-t="1">B\u306B</button></div></div>`).join("")}` : "";
+    const mineHTML = list.length ? "" : '<p class="hint">\u4FDD\u5B58\u3057\u305F\u30D1\u30FC\u30C6\u30A3\u30FC\u306F\u307E\u3060\u3042\u308A\u307E\u305B\u3093\u3002</p>';
+    box.innerHTML = mineHTML + list.map((p, i) => `<div class="partyrow" data-i="${i}">
 		<div class="pmain"><b>${esc(p.name)}</b><small>${p.mode === "doubles" ? "\u30C0\u30D6\u30EB" : "\u30B7\u30F3\u30B0\u30EB"}\u30FB${p.team.length}\u4F53\u30FB${new Date(p.savedAt).toLocaleDateString("ja-JP")}</small>
 		<div class="picons">${p.team.map((s) => iconHTML(slotIcon(s))).join("")}</div></div>
-		<div class="pbtns"><button class="mini load" data-t="0">A\u306B</button><button class="mini load" data-t="1">B\u306B</button><button class="mini del" aria-label="\u524A\u9664">\u2715</button></div></div>`).join("");
-    for (const row of box.querySelectorAll(".partyrow")) {
+		<div class="pbtns"><button class="mini load" data-t="0">A\u306B</button><button class="mini load" data-t="1">B\u306B</button><button class="mini del" aria-label="\u524A\u9664">\u2715</button></div></div>`).join("") + tplHTML;
+    for (const row of box.querySelectorAll(".partyrow.tpl")) {
+      const ids = tpls[+row.dataset.k];
+      for (const b of row.querySelectorAll(".tload")) {
+        b.addEventListener("click", () => {
+          const t = +b.dataset.t;
+          state.teams[t] = ids.slice(0, PARTY_MAX).map((id) => Object.assign(blankSlot(), { species: id }));
+          state.teams[t].forEach((s, i) => applyUsage(s, t, i));
+          state.tab = t;
+          ui.open.clear();
+          renderAll();
+          saveState();
+          $("#partyDialog").close();
+          toast(`\u30C6\u30F3\u30D7\u30EC\u300C${jaOf(ids[0])}\u8EF8\u300D\u3092\u30C1\u30FC\u30E0${"AB"[t]}\u306B\u8AAD\u307F\u8FBC\u307F\u307E\u3057\u305F`);
+        });
+      }
+    }
+    for (const row of box.querySelectorAll(".partyrow:not(.tpl)")) {
       const i = +row.dataset.i;
       for (const b of row.querySelectorAll(".load")) {
         b.addEventListener("click", () => {

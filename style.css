@@ -199,6 +199,9 @@ dialog::backdrop { background: rgba(0, 0, 0, .4); }
 .iconpick { border: 1px solid var(--line); background: var(--panel); padding: 0; cursor: pointer; }
 .iconempty { border: 1px dashed var(--line); }
 .partyrow .picons { display: flex; gap: 2px; flex-wrap: wrap; }
+/* テンプレパーティー */
+.tplhead { margin: 14px 0 2px; font-size: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+.partyrow.tpl .pmain small { white-space: normal; }
 /* スクショ読み込み */
 .ocrlist { display: grid; gap: 6px; margin: 8px 0; }
 .ocrrow { display: flex; align-items: center; gap: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; }
