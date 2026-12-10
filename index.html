@@ -80,6 +80,10 @@
 </main>
 
 <div class="runbar">
+  <div class="histbtns">
+    <button id="undoBtn" class="ghost undobtn" disabled title="1つ前の状態に戻す（Ctrl+Z）" aria-label="元に戻す"><span aria-hidden="true">↶</span><small>戻す</small></button>
+    <button id="redoBtn" class="ghost undobtn" disabled title="戻した操作をやり直す（Ctrl+Y）" aria-label="やり直す"><span aria-hidden="true">↷</span><small>やり直す</small></button>
+  </div>
   <div class="prog">
     <div class="bar"><div class="fill" id="progFill"></div></div>
     <div class="ptext" id="progText">準備中…</div>

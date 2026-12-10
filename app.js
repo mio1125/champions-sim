@@ -225,8 +225,10 @@
       for (const k of [it.ja, it.name.toLowerCase(), it.id]) L.items.set(k, it.id);
     }
     if (!loadFromHash()) loadState();
+    hist.last = snapshot();
     bindGlobal();
     renderAll();
+    updateUndoButtons();
     $("#runBtn").disabled = false;
     $("#progText").textContent = `\u6E96\u5099\u5B8C\u4E86\uFF08\u3053\u306E\u7AEF\u672B\u3067\u8A08\u7B97\u30FB\u4E26\u5217 ${poolSize()}\uFF09`;
   }
@@ -246,10 +248,59 @@
     applySample();
   }
   function saveState() {
+    trackHistory();
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify(state));
     } catch {
     }
+  }
+  var HIST_MAX = 100;
+  var hist = { undo: [], redo: [], last: null };
+  function snapshot() {
+    return JSON.stringify({ mode: state.mode, teams: state.teams });
+  }
+  function trackHistory() {
+    const snap = snapshot();
+    if (hist.last === null) {
+      hist.last = snap;
+      return;
+    }
+    if (snap === hist.last) return;
+    hist.undo.push(hist.last);
+    if (hist.undo.length > HIST_MAX) hist.undo.shift();
+    hist.redo.length = 0;
+    hist.last = snap;
+    updateUndoButtons();
+  }
+  function restoreSnapshot(snap) {
+    const s = JSON.parse(snap);
+    state.mode = s.mode;
+    state.teams = s.teams;
+    hist.last = snap;
+    renderAll();
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+    } catch {
+    }
+    updateUndoButtons();
+  }
+  function undo() {
+    if (!hist.undo.length) return;
+    hist.redo.push(hist.last);
+    restoreSnapshot(hist.undo.pop());
+    toast("1\u3064\u524D\u306B\u623B\u3057\u307E\u3057\u305F");
+  }
+  function redo() {
+    if (!hist.redo.length) return;
+    hist.undo.push(hist.last);
+    restoreSnapshot(hist.redo.pop());
+    toast("\u3084\u308A\u76F4\u3057\u307E\u3057\u305F");
+  }
+  function updateUndoButtons() {
+    const u = $("#undoBtn");
+    const r = $("#redoBtn");
+    if (u) u.disabled = !hist.undo.length;
+    if (r) r.disabled = !hist.redo.length;
   }
   function usageOf(sp) {
     return sp && sp.use ? sp.use[modeKey()] : null;
@@ -374,6 +425,21 @@
       renderAll();
       saveState();
       $("#ioMsg").textContent = `${state.teams[t].length}\u4F53\u3092\u8AAD\u307F\u8FBC\u307F\u307E\u3057\u305F\u3002` + (problems.length ? "\uFF08\u6CE8\u610F: " + problems.join(" / ") + "\uFF09" : "");
+    });
+    $("#undoBtn").addEventListener("click", undo);
+    $("#redoBtn").addEventListener("click", redo);
+    document.addEventListener("keydown", (e) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      if (e.target.closest && e.target.closest("input, textarea, select, dialog[open]")) return;
+      if (!$("#picker").hidden) return;
+      const k = e.key.toLowerCase();
+      if (k === "z" && !e.shiftKey) {
+        e.preventDefault();
+        undo();
+      } else if (k === "y" || k === "z" && e.shiftKey) {
+        e.preventDefault();
+        redo();
+      }
     });
     $("#pickClose").addEventListener("click", () => closePicker());
     $("#pickQ").addEventListener("input", () => renderPickList());
@@ -586,7 +652,7 @@
   function renderTeam(t) {
     const team = state.teams[t];
     const bar = $(`#team${t} .partybar`);
-    bar.innerHTML = `<div class="picons">${team.map((s, i) => `<button class="iconpick" data-i="${i}" title="${esc(L.speciesById.get(s.species)?.ja || "")}">${iconHTML(slotIcon(s), 1.2)}</button>`).join("")}${Array.from({ length: PARTY_MAX - team.length }, () => '<span class="iconempty"></span>').join("")}</div>
+    bar.innerHTML = `<div class="picons">${team.map((s, i) => `<button class="iconpick" data-i="${i}" title="${esc(L.speciesById.get(s.species)?.ja || "")}">${iconHTML(slotIcon(s))}</button>`).join("")}${Array.from({ length: PARTY_MAX - team.length }, () => '<span class="iconempty"></span>').join("")}</div>
 		<button class="mini partyBtn">\u4FDD\u5B58\u30FB\u547C\u3073\u51FA\u3057</button>`;
     for (const b of bar.querySelectorAll(".iconpick")) {
       b.addEventListener("click", () => {
@@ -1014,16 +1080,16 @@
     if (log && log.length) html += `<h3>\u5BFE\u6226\u30ED\u30B0\u306E\u4F8B\uFF081\u6226\u76EE\uFF09</h3><details><summary>\u8868\u793A\u3059\u308B\uFF08${log.length}\u884C\uFF09</summary><pre class="log">${esc(log.join("\n"))}</pre></details>`;
     $("#resultBody").innerHTML = html;
   }
-  function histogram(hist, n) {
+  function histogram(hist2, n) {
     const W = 600, H = 140, pad = 4;
-    const max = Math.max(1, ...hist);
-    const cols = hist.length - 1;
+    const max = Math.max(1, ...hist2);
+    const cols = hist2.length - 1;
     const bw = (W - pad * 2) / cols;
     let svg = `<svg class="hist" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="\u6C7A\u7740\u30BF\u30FC\u30F3\u6570\u306E\u5206\u5E03">`;
-    for (let tn = 1; tn < hist.length; tn++) {
-      const h = hist[tn] / max * (H - 24);
+    for (let tn = 1; tn < hist2.length; tn++) {
+      const h = hist2[tn] / max * (H - 24);
       const x = pad + (tn - 1) * bw;
-      svg += `<rect x="${x + 1}" y="${H - 16 - h}" width="${Math.max(1, bw - 2)}" height="${h}"><title>${tn === cols ? "31\u30BF\u30FC\u30F3\u4EE5\u4E0A" : tn + "\u30BF\u30FC\u30F3"}: ${hist[tn]}\u6226\uFF08${pct(hist[tn] / n)}\uFF09</title></rect>`;
+      svg += `<rect x="${x + 1}" y="${H - 16 - h}" width="${Math.max(1, bw - 2)}" height="${h}"><title>${tn === cols ? "31\u30BF\u30FC\u30F3\u4EE5\u4E0A" : tn + "\u30BF\u30FC\u30F3"}: ${hist2[tn]}\u6226\uFF08${pct(hist2[tn] / n)}\uFF09</title></rect>`;
       if (tn === 1 || tn % 5 === 0 || tn === cols) svg += `<text x="${x + bw / 2}" y="${H - 3}" text-anchor="middle">${tn === cols ? "31+" : tn}</text>`;
     }
     return svg + "</svg>";

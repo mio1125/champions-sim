@@ -66,13 +66,15 @@ button.mini { background: var(--chip); border: 0; border-radius: 8px; padding: 5
 .teamtabs button { flex: 1; border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: 8px; font-weight: 600; min-height: 40px; }
 .teamtabs button.on.a { border-color: var(--a); color: var(--a); box-shadow: inset 0 -3px 0 var(--a); }
 .teamtabs button.on.b { border-color: var(--b); color: var(--b); box-shadow: inset 0 -3px 0 var(--b); }
-.teams { display: grid; gap: 12px; }
+.teams { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.team { min-width: 0; }
 .team h2 { font-size: 16px; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
 .team[hidden] { display: none; }
 .dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; flex: none; }
 .dot.a { background: var(--a); }
 .dot.b { background: var(--b); }
-.slots { display: grid; gap: 10px; }
+.slots { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.slot { min-width: 0; }
 .slot { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; box-shadow: var(--shadow); }
 .slot-head { display: flex; gap: 8px; align-items: center; }
 .slot-head .num { font-weight: 700; color: var(--muted); width: 1.2em; flex: none; }
@@ -115,6 +117,22 @@ button.mini { background: var(--chip); border: 0; border-radius: 8px; padding: 5
 .runbar .fill { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
 .runbar .ptext { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .runbar .primary { flex: none; }
+.histbtns { display: flex; gap: 4px; flex: none; }
+button.undobtn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; padding: 2px 6px; min-width: 48px; min-height: 44px; line-height: 1.1; }
+button.undobtn span { font-size: 18px; font-weight: 700; }
+button.undobtn small { font-size: 10px; color: var(--muted); white-space: nowrap; }
+button.undobtn:disabled { opacity: .35; cursor: default; }
+@media (max-width: 380px) {
+  /* 狭い画面: タイプは縦に重ね、ボタンを少し小さくして名前の幅を確保 */
+  .slot-head .types { flex-direction: column; gap: 2px; }
+  .slot-head .type { font-size: 10px; padding: 0 4px; text-align: center; }
+  .slot-head .iconbtn { width: 32px; height: 32px; }
+  .slot-head .num { width: .8em; }
+  .slot { padding: 8px 10px; }
+  .runbar { gap: 6px; padding-left: 10px; padding-right: 10px; }
+  button.undobtn { min-width: 42px; padding: 2px 4px; }
+  .runbar .primary { padding: 10px 12px; }
+}
 
 /* 結果 */
 .headline { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -172,10 +190,13 @@ dialog::backdrop { background: rgba(0, 0, 0, .4); }
 
 /* ポケモンのアイコン（Showdown のアイコン一覧画像から切り出し） */
 .pi { display: inline-block; flex: none; background-image: url(sprites/pokemonicons-sheet.png); background-repeat: no-repeat; image-rendering: pixelated; vertical-align: middle; }
-.partybar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
-.picons { display: flex; gap: 2px; flex-wrap: wrap; flex: 1; min-width: 0; }
-.iconpick { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 0; cursor: pointer; line-height: 0; }
-.iconempty { display: inline-block; width: 50px; height: 38px; border: 1px dashed var(--line); border-radius: 8px; }
+.partybar { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+/* パーティーのアイコン6体は、画面幅に合わせて6等分（はみ出して画面が拡大表示にならないように） */
+.partybar .picons { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; flex: 1 1 100%; min-width: 0; }
+.iconpick, .iconempty { height: 38px; min-width: 0; border-radius: 8px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.iconpick { border: 1px solid var(--line); background: var(--panel); padding: 0; cursor: pointer; }
+.iconempty { border: 1px dashed var(--line); }
+.partyrow .picons { display: flex; gap: 2px; flex-wrap: wrap; }
 .iconbtn2 { border: 0; background: transparent; padding: 0; cursor: pointer; line-height: 0; flex: none; }
 .teamwarn { margin: 0 0 8px; }
 .summary { display: flex; width: 100%; margin-top: 6px; border: 0; background: transparent; text-align: left; color: var(--muted); font-size: 12.5px; cursor: pointer; padding: 2px 0; gap: 6px; }
@@ -208,17 +229,14 @@ dialog::backdrop { background: rgba(0, 0, 0, .4); }
 @media (min-width: 900px) {
   .settings { grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: end; }
   .teamtabs { display: none; }
-  .teams { grid-template-columns: 1fr 1fr; }
+  .teams { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .team[hidden] { display: block; }
   .headline { grid-template-columns: repeat(4, 1fr); }
   .moncards { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 480px) {
   /* スマホ: パーティーのアイコンを1列6体に収める */
-  .iconpick .pi, .iconbtn2 .pi { transform: scale(.85); margin: -2px -3px; }
-  .iconempty { width: 42px; height: 32px; }
-  .partybar .picons { flex: 1 1 100%; flex-wrap: nowrap; justify-content: space-between; }
-  .partybar .partyBtn { margin-left: auto; }
+  .iconbtn2 .pi { transform: scale(.85); margin: -2px -3px; }
   .slot-head { gap: 4px; }
 }
 @media (max-width: 380px) {
