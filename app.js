@@ -163,6 +163,7 @@
   };
   var STORE_KEY = "champions-sim-mobile-v1";
   var PARTY_KEY = "champions-sim-parties-v1";
+  var VER = true ? `?v=${"6ef4f7f6a4"}` : "";
   var DEX = null;
   var L = { species: /* @__PURE__ */ new Map(), moves: /* @__PURE__ */ new Map(), items: /* @__PURE__ */ new Map(), speciesById: /* @__PURE__ */ new Map(), itemById: /* @__PURE__ */ new Map() };
   var state = { mode: "singles", teams: [[], []], n: 500, tab: 0 };
@@ -204,7 +205,7 @@
     $("main").insertAdjacentHTML("afterbegin", `<div class="panel err">\u30C7\u30FC\u30BF\u306E\u8AAD\u307F\u8FBC\u307F\u306B\u5931\u6557\u3057\u307E\u3057\u305F: ${esc(e.message)}</div>`);
   });
   async function init() {
-    const res = await fetch("dex.json");
+    const res = await fetch(`dex.json${VER}`);
     if (!res.ok) throw new Error(`dex.json: HTTP ${res.status}`);
     DEX = await res.json();
     $("#regBadge").textContent = `\u30EC\u30AE\u30E5\u30EC\u30FC\u30B7\u30E7\u30F3 ${DEX.regulation}\uFF08${DEX.species.length}\u7A2E\uFF09`;
@@ -938,7 +939,7 @@
     updateProgress();
     const size = Math.min(poolSize(), tasks.length);
     for (let w = 0; w < size; w++) {
-      const worker = new Worker("engine.js");
+      const worker = new Worker(`engine.js${VER}`);
       worker.onmessage = (e) => onWorkerMessage(worker, e.data);
       worker.onerror = (e) => {
         finishRun(`\u8A08\u7B97\u4E2D\u306B\u30A8\u30E9\u30FC\u304C\u767A\u751F\u3057\u307E\u3057\u305F: ${e.message || e}`);
