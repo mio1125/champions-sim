@@ -7,24 +7,32 @@
 <meta name="description" content="ポケモンチャンピオンズのマッチアップを自動で何千戦も対戦させて勝率を出すシミュレーター">
 <title>チャンピオンズ対戦シミュレーター</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23e0534a'/%3E%3Cpath d='M2 32h60a30 30 0 0 1-60 0z' fill='%23fff'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%23fff' stroke='%23222' stroke-width='5'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=075185355f">
+<link rel="stylesheet" href="style.css?v=a26dbc94ec">
 </head>
 <body>
 <header class="topbar">
-  <h1>ポケモンチャンピオンズ 対戦シミュレーター</h1>
+  <h1><span class="nw">ポケモンチャンピオンズ</span> <span class="nw">対戦シミュレーター</span></h1>
   <p class="sub">指定したポケモン同士を自動で何千戦も対戦させ、勝率などを集計します</p>
   <div class="badges"><span class="badge" id="regBadge">読み込み中…</span><span class="badge muted">エンジン: Pokémon Showdown（champions）</span><span class="badge muted" id="usageBadge"></span></div>
 </header>
 
 <main>
   <section class="panel settings">
-    <div class="field wide">
+    <div class="field half">
       <span class="lbl">形式</span>
       <div class="seg" id="modeSeg">
         <button data-mode="singles" class="on">シングル</button>
         <button data-mode="doubles">ダブル</button>
       </div>
       <small class="hint" id="modeHint"></small>
+    </div>
+    <div class="field half">
+      <span class="lbl">選出</span>
+      <div class="seg" id="pickSeg">
+        <button data-pick="ai" class="on">AIにまかせる</button>
+        <button data-pick="manual">自分で選ぶ</button>
+      </div>
+      <small class="hint" id="pickHint"></small>
     </div>
     <div class="field">
       <label for="nBattles">対戦数</label>
@@ -65,7 +73,8 @@
         <li>対戦の処理（ダメージ計算式・乱数・急所・追加効果・技/特性/持ち物の効果・メガシンカ）は Pokémon Showdown のチャンピオンズ用実装で行います。Lv50、個体値31固定、能力ポイントは合計66・各32まで。</li>
         <li>使えるポケモン・技・特性・持ち物はレギュレーション <span id="regText">M-D</span> に基づいて表示・チェックします。同じポケモン・同じ持ち物は1チーム1つまで。</li>
         <li>ポケモンを追加すると、特性・持ち物・性格・能力ポイント・技を Smogon の使用率統計（チャンピオンズの対戦データ）で最も採用率の高いものに自動で入力します。統計にないポケモンは Showdown の型、それもなければ種族値から入力します。</li>
-        <li>選出: パーティー6体からシングルは3体・ダブルは4体を、両チームのAIがお互いの6体を見て選びます（全組み合わせの相性を計算し、相手の選出の読み合いまで含めて最も良いもの）。</li>
+        <li>選出: パーティー6体からシングルは3体・ダブルは4体を、両チームのAIがお互いの6体を見て選びます（全組み合わせの相性を計算し、相手の選出の読み合いまで含めて最も良いもの）。「自分で選ぶ」にすると、各チームのアイコンをタップした順に出場します。</li>
+        <li>「📷 スクショから」: ゲームの選出画面（またはボックスのチーム一覧）のスクショから、自分のパーティーのポケモン名と持ち物を読み取ります。技・性格・能力ポイントは画面に無いので採用率で埋めます。文字の読み取りは端末内で行い、画像は送信しません（初回のみ読み取り用のデータ 約6MB をダウンロード）。</li>
         <li>行動は両チームとも同じAIが選びます。毎ターン、自分の行動（技と対象・交代・メガシンカ）の全候補について、相手の最善の行動を予想した上で1ターン先を読み、その後の打ち合いの有利不利まで含めて最も良い手を選びます。タイプ相性・特性（ふゆう等）・持ち物・素早さ・優先度・天候・トリックルームなどを考慮します。</li>
         <li>不利な対面では交代し、メガストーンを持っていれば有利なタイミングでメガシンカします（1チーム1回）。</li>
         <li>乱数シードを入れると、同じ設定・同じシードで毎回まったく同じ結果になります（結果の再現・比較用）。空欄なら毎回変わります。150ターンを超えたら引き分け。</li>
@@ -75,7 +84,8 @@
   <footer class="hint" style="text-align:center;padding:4px 8px 8px">
     非公式のファンツールです。任天堂・株式会社ポケモン・株式会社ゲームフリークとは関係ありません。<br>
     対戦エンジン: <a href="https://github.com/smogon/pokemon-showdown" target="_blank" rel="noopener">Pokémon Showdown</a>（MIT License）／ 日本語名: <a href="https://pokeapi.co/" target="_blank" rel="noopener">PokeAPI</a><br>
-    アイコン: <a href="https://play.pokemonshowdown.com/" target="_blank" rel="noopener">Pokémon Showdown</a> ／ 採用率: <a href="https://www.smogon.com/stats/" target="_blank" rel="noopener">Smogon 使用率統計</a>
+    アイコン: <a href="https://play.pokemonshowdown.com/" target="_blank" rel="noopener">Pokémon Showdown</a> ／ 採用率: <a href="https://www.smogon.com/stats/" target="_blank" rel="noopener">Smogon 使用率統計</a><br>
+    スクショ読み取り: <a href="https://github.com/naptha/tesseract.js" target="_blank" rel="noopener">Tesseract.js</a>（Apache License 2.0）
   </footer>
 </main>
 
@@ -132,6 +142,19 @@
   </div>
 </dialog>
 
-<script src="app.js?v=075185355f"></script>
+<dialog id="ocrDialog">
+  <div class="io">
+    <h3 id="ocrTitle">スクショから読み込み</h3>
+    <div id="ocrBody"></div>
+    <div class="ioBtns">
+      <button type="button" id="ocrRetry" class="ghost">別の画像</button>
+      <button type="button" id="ocrApply" class="primary" hidden>チームに入れる</button>
+      <button type="button" id="ocrClose" class="ghost">閉じる</button>
+    </div>
+  </div>
+</dialog>
+<input type="file" id="ocrFile" accept="image/*" hidden>
+
+<script src="app.js?v=a26dbc94ec"></script>
 </body>
 </html>

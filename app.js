@@ -131,8 +131,325 @@
     }
   });
 
+  // web/ocr.js
+  var require_ocr = __commonJS({
+    "web/ocr.js"(exports, module) {
+      "use strict";
+      var OCR_DIR = "ocr/";
+      var workerP = null;
+      var progressCb = null;
+      function loadScript(src) {
+        return new Promise((resolve, reject) => {
+          const s = document.createElement("script");
+          s.src = src;
+          s.onload = resolve;
+          s.onerror = () => reject(new Error(`${src} \u3092\u8AAD\u307F\u8FBC\u3081\u307E\u305B\u3093\u3067\u3057\u305F`));
+          document.head.appendChild(s);
+        });
+      }
+      function getWorker() {
+        if (!workerP) {
+          workerP = (async () => {
+            if (!self.Tesseract) await loadScript(`${OCR_DIR}tesseract.min.js`);
+            const base = new URL(OCR_DIR, location.href).href;
+            return self.Tesseract.createWorker("jpn", 1, {
+              workerPath: `${base}worker.min.js`,
+              corePath: base,
+              langPath: base,
+              gzip: true,
+              logger: (m) => {
+                if (progressCb) progressCb(m);
+              }
+            });
+          })().catch((e) => {
+            workerP = null;
+            throw e;
+          });
+        }
+        return workerP;
+      }
+      function loadImage(file) {
+        return new Promise((resolve, reject) => {
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+          img.onload = () => {
+            URL.revokeObjectURL(url);
+            resolve(img);
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(url);
+            reject(new Error("\u753B\u50CF\u3092\u958B\u3051\u307E\u305B\u3093\u3067\u3057\u305F"));
+          };
+          img.src = url;
+        });
+      }
+      var lumOf = (d, i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      var satOf = (d, i) => Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]);
+      function cropClean(img, x, y, w, h, scale, dark) {
+        const cv = document.createElement("canvas");
+        cv.width = Math.max(1, Math.round(w * scale));
+        cv.height = Math.max(1, Math.round(h * scale));
+        const ctx = cv.getContext("2d", { willReadFrequently: true });
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(img, x, y, w, h, 0, 0, cv.width, cv.height);
+        const id = ctx.getImageData(0, 0, cv.width, cv.height);
+        const d = id.data;
+        const lo = dark ? 40 : 75;
+        const hi = dark ? 100 : 145;
+        for (let i = 0; i < d.length; i += 4) {
+          let yv = lumOf(d, i);
+          if (dark) yv = 255 - yv;
+          let v = Math.max(0, Math.min(255, (yv - lo) / (hi - lo) * 255));
+          if (satOf(d, i) >= 100) v = 255;
+          d[i] = d[i + 1] = d[i + 2] = v;
+        }
+        ctx.putImageData(id, 0, 0);
+        return cv;
+      }
+      function isDark(img) {
+        const cv = document.createElement("canvas");
+        cv.width = 64;
+        cv.height = 32;
+        const ctx = cv.getContext("2d", { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, img.naturalWidth * 0.37, img.naturalHeight, 0, 0, 64, 32);
+        const d = ctx.getImageData(0, 0, 64, 32).data;
+        let s = 0;
+        for (let i = 0; i < d.length; i += 4) s += lumOf(d, i);
+        return s / (d.length / 4) < 140;
+      }
+      function findCards(img) {
+        const W = img.naturalWidth;
+        const H = img.naturalHeight;
+        const X1 = Math.round(W * 0.24);
+        const cv = document.createElement("canvas");
+        cv.width = X1;
+        cv.height = H;
+        const ctx = cv.getContext("2d", { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, X1, H, 0, 0, X1, H);
+        const d = ctx.getImageData(0, 0, X1, H).data;
+        const bright = (x, y) => {
+          const i = (y * X1 + x) * 4;
+          return lumOf(d, i) > 225 && satOf(d, i) < 45;
+        };
+        const bands = [];
+        let s = -1;
+        for (let y = 0; y <= H; y++) {
+          let c = 0;
+          if (y < H) {
+            for (let x = 0; x < X1; x++) if (bright(x, y)) c++;
+          }
+          const on = y < H && c > W * 0.05;
+          if (on && s < 0) s = y;
+          if (!on && s >= 0) {
+            if (y - s > H * 0.04) bands.push([s, y]);
+            s = -1;
+          }
+        }
+        return bands.map(([y0, y1]) => {
+          const xs = [];
+          for (let x = 0; x < X1; x++) {
+            let c = 0;
+            for (let y = y0; y < y1; y++) if (bright(x, y)) c++;
+            if (c / (y1 - y0) > 0.5) xs.push(x);
+          }
+          return xs.length ? { x: xs[0], y: y0, w: xs[xs.length - 1] - xs[0], h: y1 - y0 } : null;
+        }).filter((c) => c && c.w > W * 0.05);
+      }
+      var LOOKALIKE = {
+        "\u4E00": "\u30FC",
+        "\uFF0D": "\u30FC",
+        "\u2212": "\u30FC",
+        "\uFF70": "\u30FC",
+        "\u2014": "\u30FC",
+        "\u2015": "\u30FC",
+        "\u2010": "\u30FC",
+        "-": "\u30FC",
+        "~": "\u30FC",
+        "\u301C": "\u30FC",
+        "\u4E8C": "\u30CB",
+        "\u53E3": "\u30ED",
+        "\u5DE5": "\u30A8",
+        "\u529B": "\u30AB",
+        "\u535C": "\u30C8",
+        "\u5915": "\u30BF",
+        "\u516B": "\u30CF",
+        "\u624D": "\u30AA",
+        "\u4EBB": "\u30A4",
+        "\u5343": "\u30C1",
+        "\u4E09": "\u30DF",
+        "\u66F0": "\u30ED",
+        "\u56D7": "\u30ED",
+        "\u4EBA": "\u5165",
+        "\u30FD": "\u30FE"
+      };
+      var SMALL = { "\u30A1": "\u30A2", "\u30A3": "\u30A4", "\u30A5": "\u30A6", "\u30A7": "\u30A8", "\u30A9": "\u30AA", "\u30C3": "\u30C4", "\u30E3": "\u30E4", "\u30E5": "\u30E6", "\u30E7": "\u30E8", "\u30EE": "\u30EF", "\u30F5": "\u30AB", "\u30F6": "\u30B1" };
+      function canon(s) {
+        return String(s || "").normalize("NFKC").replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 96)).replace(/./gu, (c) => LOOKALIKE[c] || c).normalize("NFD").replace(/[゙゚]/g, "").normalize("NFC").replace(/./gu, (c) => SMALL[c] || c).replace(/[^ァ-ヺー一-鿿]/g, "");
+      }
+      function bestDist(pat, text) {
+        const m = pat.length;
+        const n = text.length;
+        if (!m) return 0;
+        let prev = new Array(m + 1);
+        for (let i = 0; i <= m; i++) prev[i] = i;
+        let best = prev[m];
+        for (let j = 1; j <= n; j++) {
+          const cur = [0];
+          for (let i = 1; i <= m; i++) {
+            cur[i] = Math.min(prev[i] + 1, cur[i - 1] + 1, prev[i - 1] + (pat[i - 1] === text[j - 1] ? 0 : 1));
+          }
+          if (cur[m] < best) best = cur[m];
+          prev = cur;
+        }
+        return best;
+      }
+      function buildMatcher(dex, modeKey2) {
+        const byBase = /* @__PURE__ */ new Map();
+        for (const sp of dex.species) {
+          const base = sp.ja.replace(/[(（].*$/, "");
+          const key = canon(base);
+          if (key.length < 2) continue;
+          if (!byBase.has(key)) byBase.set(key, { key, label: base, forms: [] });
+          byBase.get(key).forms.push(sp);
+        }
+        const rank = (sp) => sp.use && sp.use[modeKey2] && sp.use[modeKey2].rank || 9999;
+        for (const e of byBase.values()) {
+          e.forms.sort((a, b) => /[(（]/.test(a.ja) - /[(（]/.test(b.ja) || rank(a) - rank(b));
+          const plain = e.forms.find((f) => !/[(（]/.test(f.ja));
+          const used = e.forms.slice().sort((a, b) => rank(a) - rank(b))[0];
+          e.pick = plain && rank(plain) <= rank(used) ? plain : rank(used) < 9999 ? used : plain || e.forms[0];
+        }
+        const items = dex.items.map((it) => ({ key: canon(it.ja), it })).filter((x) => x.key.length >= 2 && /[ァ-ヺ]/.test(x.key));
+        return { species: [...byBase.values()], items };
+      }
+      function lev(a, b) {
+        let prev = Array.from({ length: a.length + 1 }, (_, i) => i);
+        for (let j = 1; j <= b.length; j++) {
+          const cur = [j];
+          for (let i = 1; i <= a.length; i++) cur[i] = Math.min(prev[i] + 1, cur[i - 1] + 1, prev[i - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+          prev = cur;
+        }
+        return prev[a.length];
+      }
+      function bestMatch(text, cands, maxExtra = 2) {
+        let best = null;
+        for (const c of cands) {
+          if (c.key.length > text.length + maxExtra) continue;
+          const dist = bestDist(c.key, text);
+          const score = 1 - dist / c.key.length;
+          if (best && score < best.score) continue;
+          const full = lev(c.key, text);
+          if (!best || score > best.score || full < best.full || full === best.full && c.key.length > best.c.key.length) best = { c, score, dist, full };
+        }
+        return best;
+      }
+      var okScore = (m) => m && m.score >= 0.6 && (m.c.key.length >= 3 || m.dist === 0);
+      function assemble(dets, matcher, cardGap) {
+        const sp = /* @__PURE__ */ new Map();
+        const its = [];
+        for (const d of dets) {
+          const text = canon(d.text);
+          if (text.length < 2) continue;
+          const sm = bestMatch(text, matcher.species, d.card ? 1 : 2);
+          if (d.card) {
+            if (okScore(sm)) addSp(sm, d);
+            continue;
+          }
+          const im = bestMatch(text, matcher.items, 2);
+          const raw = String(d.text).normalize("NFKC");
+          const hira = (raw.match(/[ぁ-ゖ]/g) || []).length;
+          const kata = (raw.match(/[ァ-ヺー]/g) || []).length;
+          const spLine = kata > hira;
+          if (spLine && okScore(sm) && (!okScore(im) || sm.score >= im.score)) addSp(sm, d);
+          else if (okScore(im)) its.push({ im, y: d.y });
+        }
+        function addSp(m, d) {
+          const cur = sp.get(m.c.key);
+          if (!cur) sp.set(m.c.key, { m, y: d.y, raw: d.text });
+          else {
+            cur.y = Math.min(cur.y, d.y);
+            if (m.score > cur.m.score) cur.m = m;
+          }
+        }
+        const list = [...sp.values()].sort((a, b) => a.y - b.y).slice(0, 6);
+        const mons = list.map((e) => ({
+          base: e.m.c.key,
+          label: e.m.c.label,
+          species: e.m.c.pick.id,
+          forms: e.m.c.forms.length,
+          score: e.m.score,
+          item: "",
+          itemLabel: "",
+          itemScore: 0,
+          y: e.y,
+          raw: String(e.raw).trim()
+        }));
+        for (const it of its) {
+          let owner = null;
+          for (const m of mons) if (m.y <= it.y + cardGap * 0.1 && it.y - m.y < cardGap) owner = m;
+          if (owner && it.im.score > owner.itemScore) {
+            owner.item = it.im.c.it.id;
+            owner.itemLabel = it.im.c.it.ja;
+            owner.itemScore = it.im.score;
+          }
+        }
+        return mons;
+      }
+      async function readParty2(file, dex, modeKey2, onProgress) {
+        progressCb = onProgress;
+        try {
+          const img = await loadImage(file);
+          const matcher = buildMatcher(dex, modeKey2);
+          const worker = await getWorker();
+          const W = img.naturalWidth;
+          const H = img.naturalHeight;
+          const landscape = W > H * 1.2;
+          const dark = isDark(img);
+          const top = landscape ? H * 0.12 : 0;
+          const dets = [];
+          const debug = [];
+          const sw = Math.round(W * (landscape ? 0.37 : 1));
+          const scale = Math.max(0.5, Math.min(3, 1300 / H));
+          const page = cropClean(img, 0, 0, sw, H, scale, dark);
+          for (const psm of ["3", "11"]) {
+            await worker.setParameters({ tessedit_pageseg_mode: psm });
+            const { data } = await worker.recognize(page);
+            for (const l of data.lines || []) {
+              const y = l.bbox.y0 / scale;
+              if (y >= top) dets.push({ text: l.text, y });
+              debug.push(l.text.trim());
+            }
+          }
+          const pageMons = assemble(dets, matcher, H * 0.12);
+          let mons = pageMons;
+          if (!dark && landscape && mons.length < 6) {
+            const cards = findCards(img).filter((c) => c.y >= top);
+            if (cards.length >= 2) {
+              await worker.setParameters({ tessedit_pageseg_mode: "7" });
+              const cdets = [];
+              for (const c of cards) {
+                const r = await worker.recognize(cropClean(img, c.x, c.y, Math.round(c.w * 0.65), Math.round(c.h * 0.5), Math.max(1, 3 * 869 / H), false));
+                cdets.push({ text: r.data.text, y: c.y, card: true });
+                debug.push("[card] " + r.data.text.trim());
+              }
+              const byCard = assemble(cdets, matcher, H * 0.12);
+              if (byCard.length >= 2 || byCard.length > mons.length) mons = byCard;
+            }
+          }
+          if (mons.length === 1 && mons[0].score < 1) mons = [];
+          if (self.__OCR_DEBUG) self.__OCR_DEBUG.push(debug);
+          return { mons };
+        } finally {
+          progressCb = null;
+        }
+      }
+      module.exports = { readParty: readParty2, assemble, buildMatcher, canon, bestDist };
+    }
+  });
+
   // web/app.js
   var { createAgg, mergeAgg, finalize } = require_aggregate();
+  var { readParty } = require_ocr();
   var STATS = ["hp", "atk", "def", "spa", "spd", "spe"];
   var STAT_JA = { hp: "HP", atk: "\u3053\u3046\u3052\u304D", def: "\u307C\u3046\u304E\u3087", spa: "\u3068\u304F\u3053\u3046", spd: "\u3068\u304F\u307C\u3046", spe: "\u3059\u3070\u3084\u3055" };
   var STAT_SHORT = { hp: "H", atk: "A", def: "B", spa: "C", spd: "D", spe: "S" };
@@ -163,10 +480,10 @@
   };
   var STORE_KEY = "champions-sim-mobile-v1";
   var PARTY_KEY = "champions-sim-parties-v1";
-  var VER = true ? `?v=${"6ef4f7f6a4"}` : "";
+  var VER = true ? `?v=${"89924c0daf"}` : "";
   var DEX = null;
   var L = { species: /* @__PURE__ */ new Map(), moves: /* @__PURE__ */ new Map(), items: /* @__PURE__ */ new Map(), speciesById: /* @__PURE__ */ new Map(), itemById: /* @__PURE__ */ new Map() };
-  var state = { mode: "singles", teams: [[], []], n: 500, tab: 0 };
+  var state = { mode: "singles", pickMode: "ai", teams: [[], []], n: 500, tab: 0 };
   var run = null;
   var ui = { open: /* @__PURE__ */ new Set() };
   var toID = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
@@ -178,7 +495,7 @@
     return String(s || "").replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 96)).replace(/[Ａ-Ｚａ-ｚ０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 65248)).toLowerCase().replace(/[\s・()（）\-]/g, "");
   }
   function blankSlot() {
-    return { species: "", ability: "", item: "", nature: "serious", sp: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }, moves: ["", "", "", ""] };
+    return { species: "", ability: "", item: "", nature: "serious", sp: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 }, moves: ["", "", "", ""], pick: 0 };
   }
   function toast(msg) {
     const el = document.createElement("div");
@@ -233,14 +550,46 @@
     $("#runBtn").disabled = false;
     $("#progText").textContent = `\u6E96\u5099\u5B8C\u4E86\uFF08\u3053\u306E\u7AEF\u672B\u3067\u8A08\u7B97\u30FB\u4E26\u5217 ${poolSize()}\uFF09`;
   }
+  var pickCount = () => PICK[state.mode];
+  var leadCount = () => state.mode === "doubles" ? 2 : 1;
+  function renumberPicks(team) {
+    const picked = team.filter((s) => s.pick > 0).sort((a, b) => a.pick - b.pick);
+    team.forEach((s) => {
+      s.pick = 0;
+    });
+    picked.slice(0, pickCount()).forEach((s, i) => {
+      s.pick = i + 1;
+    });
+  }
+  function togglePick(t, i) {
+    const team = state.teams[t];
+    const s = team[i];
+    if (s.pick > 0) {
+      s.pick = 0;
+    } else {
+      const n = team.filter((x) => x.pick > 0).length;
+      if (n >= pickCount()) {
+        toast(`\u9078\u51FA\u306F${pickCount()}\u4F53\u307E\u3067\u3067\u3059\uFF08\u5916\u3057\u305F\u3044\u30DD\u30B1\u30E2\u30F3\u3092\u3082\u3046\u4E00\u5EA6\u30BF\u30C3\u30D7\uFF09`);
+        return;
+      }
+      s.pick = n + 1;
+    }
+    renumberPicks(team);
+  }
+  function manualPicks(team) {
+    const order = team.map((s, i) => i).filter((i) => team[i].pick > 0).sort((a, b) => team[a].pick - team[b].pick);
+    if (team.length <= pickCount()) return order.concat(team.map((s, i) => i).filter((i) => !team[i].pick));
+    return order;
+  }
   function normalizeTeams() {
     state.teams = state.teams.map((t) => (t || []).filter((s) => s && s.species && L.speciesById.has(s.species)).slice(0, PARTY_MAX).map((s) => Object.assign(blankSlot(), s)));
+    state.teams.forEach((t) => renumberPicks(t));
   }
   function loadState() {
     try {
       const s = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
       if (s && Array.isArray(s.teams) && s.teams.length === 2) {
-        Object.assign(state, { mode: s.mode, teams: s.teams, n: s.n, tab: s.tab || 0 });
+        Object.assign(state, { mode: s.mode, pickMode: s.pickMode === "manual" ? "manual" : "ai", teams: s.teams, n: s.n, tab: s.tab || 0 });
         normalizeTeams();
         if (state.teams.some((t) => t.length)) return;
       }
@@ -258,7 +607,7 @@
   var HIST_MAX = 100;
   var hist = { undo: [], redo: [], last: null };
   function snapshot() {
-    return JSON.stringify({ mode: state.mode, teams: state.teams });
+    return JSON.stringify({ mode: state.mode, pickMode: state.pickMode, teams: state.teams });
   }
   function trackHistory() {
     const snap = snapshot();
@@ -276,6 +625,7 @@
   function restoreSnapshot(snap) {
     const s = JSON.parse(snap);
     state.mode = s.mode;
+    state.pickMode = s.pickMode || "ai";
     state.teams = s.teams;
     hist.last = snap;
     renderAll();
@@ -333,7 +683,8 @@
     const compact = {
       m: state.mode === "doubles" ? "d" : "s",
       n: state.n,
-      t: state.teams.map((t) => t.map((s) => [s.species, s.ability, s.item, s.nature, STATS.map((k) => s.sp[k] | 0), s.moves.filter(Boolean)]))
+      k: state.pickMode === "manual" ? "m" : "a",
+      t: state.teams.map((t) => t.map((s) => [s.species, s.ability, s.item, s.nature, STATS.map((k) => s.sp[k] | 0), s.moves.filter(Boolean), s.pick | 0]))
     };
     const bytes = new TextEncoder().encode(JSON.stringify(compact));
     let bin = "";
@@ -349,6 +700,7 @@
       const bin = atob(m[1].replace(/-/g, "+").replace(/_/g, "/"));
       const c = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (ch) => ch.charCodeAt(0))));
       state.mode = c.m === "d" ? "doubles" : "singles";
+      state.pickMode = c.k === "m" ? "manual" : "ai";
       if (c.n) state.n = c.n;
       state.teams = c.t.map((t) => t.filter((x) => L.speciesById.has(x[0])).slice(0, PARTY_MAX).map((x) => {
         const s = blankSlot();
@@ -360,8 +712,10 @@
           s.sp[k] = (x[4] && x[4][i]) | 0;
         });
         s.moves = (x[5] || []).concat(["", "", "", ""]).slice(0, 4);
+        s.pick = x[6] | 0;
         return s;
       }));
+      state.teams.forEach((t) => renumberPicks(t));
       history.replaceState(null, "", location.pathname + location.search);
       saveState();
       toast("\u5171\u6709\u3055\u308C\u305F\u8A2D\u5B9A\u3092\u8AAD\u307F\u8FBC\u307F\u307E\u3057\u305F");
@@ -374,6 +728,14 @@
     for (const b of document.querySelectorAll("#modeSeg button")) {
       b.addEventListener("click", () => {
         state.mode = b.dataset.mode;
+        state.teams.forEach((t) => renumberPicks(t));
+        renderAll();
+        saveState();
+      });
+    }
+    for (const b of document.querySelectorAll("#pickSeg button")) {
+      b.addEventListener("click", () => {
+        state.pickMode = b.dataset.pick;
         renderAll();
         saveState();
       });
@@ -448,6 +810,16 @@
       if (!$("#picker").hidden) closePicker(true);
     });
     $("#partyClose").addEventListener("click", () => $("#partyDialog").close());
+    $("#ocrFile").addEventListener("change", (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (f) runOcr(f);
+    });
+    $("#ocrRetry").addEventListener("click", () => {
+      $("#ocrFile").value = "";
+      $("#ocrFile").click();
+    });
+    $("#ocrClose").addEventListener("click", () => $("#ocrDialog").close());
+    $("#ocrApply").addEventListener("click", applyOcr);
     $("#partySaveBtn").addEventListener("click", saveParty);
   }
   async function shareUrl() {
@@ -548,6 +920,93 @@
       });
     }
   }
+  var ocrTeam = 0;
+  var ocrMons = [];
+  var ocrBusy = false;
+  function openOcr(t) {
+    ocrTeam = t;
+    $("#ocrFile").value = "";
+    $("#ocrFile").click();
+  }
+  var OCR_STATUS = {
+    "loading tesseract core": "\u6587\u5B57\u8A8D\u8B58\u306E\u6E96\u5099\u4E2D\uFF08\u521D\u56DE\u306E\u307F \u7D044MB\uFF09",
+    "loading language traineddata": "\u65E5\u672C\u8A9E\u30C7\u30FC\u30BF\u3092\u8AAD\u307F\u8FBC\u307F\u4E2D\uFF08\u521D\u56DE\u306E\u307F \u7D042MB\uFF09",
+    "initializing api": "\u6587\u5B57\u8A8D\u8B58\u306E\u6E96\u5099\u4E2D",
+    "recognizing text": "\u6587\u5B57\u3092\u8AAD\u307F\u53D6\u308A\u4E2D"
+  };
+  async function runOcr(file) {
+    if (ocrBusy) return;
+    ocrBusy = true;
+    const t = ocrTeam;
+    $("#ocrTitle").textContent = `\u30B9\u30AF\u30B7\u30E7\u304B\u3089\u8AAD\u307F\u8FBC\u307F\uFF08\u30C1\u30FC\u30E0${"AB"[t]}\uFF09`;
+    $("#ocrBody").innerHTML = '<p class="hint" id="ocrStatus">\u753B\u50CF\u3092\u6E96\u5099\u4E2D\u2026</p><div class="bar"><div class="fill" id="ocrFill"></div></div>';
+    $("#ocrApply").hidden = true;
+    $("#ocrRetry").disabled = true;
+    if (!$("#ocrDialog").open) $("#ocrDialog").showModal();
+    try {
+      const r = await readParty(file, DEX, modeKey(), (m) => {
+        const st = $("#ocrStatus");
+        const fill = $("#ocrFill");
+        if (st && OCR_STATUS[m.status]) st.textContent = OCR_STATUS[m.status] + (m.progress ? `\u2026 ${Math.round(m.progress * 100)}%` : "\u2026");
+        if (fill && m.progress != null) fill.style.width = `${Math.round(m.progress * 100)}%`;
+      });
+      ocrMons = r.mons;
+      renderOcr();
+    } catch (e) {
+      ocrMons = [];
+      $("#ocrBody").innerHTML = `<p class="err">\u8AAD\u307F\u53D6\u308A\u306B\u5931\u6557\u3057\u307E\u3057\u305F: ${esc(e.message || e)}</p><p class="hint">\u901A\u4FE1\u72B6\u614B\u3092\u78BA\u8A8D\u3057\u3066\u3001\u3082\u3046\u4E00\u5EA6\u304A\u8A66\u3057\u304F\u3060\u3055\u3044\u3002</p>`;
+    } finally {
+      ocrBusy = false;
+      $("#ocrRetry").disabled = false;
+    }
+  }
+  function renderOcr() {
+    const t = ocrTeam;
+    const body = $("#ocrBody");
+    if (!ocrMons.length) {
+      body.innerHTML = `<p class="err">\u30DD\u30B1\u30E2\u30F3\u306E\u540D\u524D\u3092\u898B\u3064\u3051\u3089\u308C\u307E\u305B\u3093\u3067\u3057\u305F\u3002</p>${OCR_HELP}`;
+      $("#ocrApply").hidden = true;
+      return;
+    }
+    body.innerHTML = `<p class="hint">${ocrMons.length}\u4F53\u3092\u8AAD\u307F\u53D6\u308A\u307E\u3057\u305F\u3002\u6280\u30FB\u6027\u683C\u30FB\u80FD\u529B\u30DD\u30A4\u30F3\u30C8\u306F\u753B\u9762\u306B\u7121\u3044\u305F\u3081\u3001\u63A1\u7528\u73871\u4F4D\u306E\u578B\u3067\u57CB\u3081\u307E\u3059\uFF08\u8AAD\u307F\u8FBC\u3093\u3060\u3042\u3068\u81EA\u7531\u306B\u76F4\u305B\u307E\u3059\uFF09\u3002\u9055\u3046\u30DD\u30B1\u30E2\u30F3\u306F \u2715 \u3067\u5916\u3057\u3066\u304F\u3060\u3055\u3044\u3002</p>
+		<div class="ocrlist">${ocrMons.map((m, i) => {
+      const sp = L.speciesById.get(m.species);
+      const it = m.item ? L.itemById.get(m.item) : null;
+      const note = m.forms > 1 ? `<small class="warn">\u59FF\u306F\u753B\u9762\u304B\u3089\u5206\u304B\u3089\u306A\u3044\u306E\u3067\u300C${esc(sp.ja)}\u300D\u306B\u3057\u307E\u3057\u305F\u3002\u9055\u3048\u3070\u8AAD\u307F\u8FBC\u307F\u5F8C\u306B\u5909\u3048\u3066\u304F\u3060\u3055\u3044</small>` : "";
+      return `<div class="ocrrow">${iconHTML(slotIcon({ species: m.species, item: m.item }))}
+			<div class="omain"><b>${esc(sp.ja)}</b><span>${it ? esc(it.ja) : '<small class="hint">\u6301\u3061\u7269: \u63A1\u7528\u7387\u304B\u3089</small>'}</span>${note}</div>
+			<button class="mini del" data-i="${i}" aria-label="\u5916\u3059">\u2715</button></div>`;
+    }).join("")}</div>
+		${ocrMons.length < PARTY_MAX ? '<p class="hint">\u8AAD\u3081\u306A\u304B\u3063\u305F\u30DD\u30B1\u30E2\u30F3\u306F\u3001\u8AAD\u307F\u8FBC\u3093\u3060\u3042\u3068\u300C\uFF0B \u30DD\u30B1\u30E2\u30F3\u3092\u8FFD\u52A0\u300D\u3067\u8DB3\u3057\u3066\u304F\u3060\u3055\u3044\u3002</p>' : ""}
+		<p class="hint">\u4ECA\u306E\u30C1\u30FC\u30E0${"AB"[t]}\u306F\u7F6E\u304D\u63DB\u308F\u308A\u307E\u3059\uFF08\u753B\u9762\u4E0B\u306E\u300C\u21B6 \u623B\u3059\u300D\u3067\u5143\u306B\u623B\u305B\u307E\u3059\uFF09\u3002</p>`;
+    for (const b of body.querySelectorAll(".del")) {
+      b.addEventListener("click", () => {
+        ocrMons.splice(+b.dataset.i, 1);
+        renderOcr();
+      });
+    }
+    $("#ocrApply").hidden = false;
+    $("#ocrApply").textContent = `\u30C1\u30FC\u30E0${"AB"[t]}\u306B\u5165\u308C\u308B`;
+  }
+  var OCR_HELP = `<p class="hint">\u8AAD\u307F\u53D6\u308C\u308B\u306E\u306F\u3001\u81EA\u5206\u306E\u30D1\u30FC\u30C6\u30A3\u30FC\u306E\u540D\u524D\u304C\u6587\u5B57\u3067\u4E26\u3093\u3067\u3044\u308B\u753B\u9762\u3067\u3059\uFF08\u4F8B: \u30E9\u30F3\u30AF\u30D0\u30C8\u30EB\u306E\u300C\u9078\u51FA\u753B\u9762\u300D\u306E\u5DE6\u5074\u3001\u30DC\u30C3\u30AF\u30B9\u306E\u300C\u30C1\u30FC\u30E0\u300D\u306E\u5217\uFF09\u3002<br>
+	\u753B\u9762\u5168\u4F53\u3092\u305D\u306E\u307E\u307E\u30B9\u30AF\u30B7\u30E7\u3057\u3066\u304F\u3060\u3055\u3044\uFF08\u5207\u308A\u629C\u304F\u3068\u8AAD\u3081\u306A\u3044\u3053\u3068\u304C\u3042\u308A\u307E\u3059\uFF09\u3002</p>`;
+  function applyOcr() {
+    const t = ocrTeam;
+    const mons = ocrMons.slice(0, PARTY_MAX);
+    if (!mons.length) return;
+    state.teams[t] = mons.map((m) => Object.assign(blankSlot(), { species: m.species, item: L.itemById.has(m.item) ? m.item : "" }));
+    state.teams[t].forEach((s, i) => {
+      const keep = s.item;
+      applyUsage(s, t, i);
+      if (keep) s.item = keep;
+    });
+    state.tab = t;
+    ui.open.clear();
+    $("#ocrDialog").close();
+    renderAll();
+    saveState();
+    toast(`\u30C1\u30FC\u30E0${"AB"[t]}\u306B${mons.length}\u4F53\u3092\u8AAD\u307F\u8FBC\u307F\u307E\u3057\u305F`);
+  }
   var picker = null;
   function openPicker(title, items, onSelect, opts = {}) {
     picker = { items, onSelect, allowEmpty: opts.allowEmpty, grid: !!opts.grid };
@@ -635,7 +1094,9 @@
   }
   function renderAll() {
     for (const b of document.querySelectorAll("#modeSeg button")) b.classList.toggle("on", b.dataset.mode === state.mode);
-    $("#modeHint").textContent = `\u30D1\u30FC\u30C6\u30A3\u30FC\u6700\u5927${PARTY_MAX}\u4F53\u3002\u5BFE\u6226\u3067\u306FAI\u304C${PICK[state.mode]}\u4F53\u3092\u9078\u51FA\u3057\u307E\u3059\uFF08${PICK[state.mode]}\u4F53\u4EE5\u4E0B\u306A\u3089\u305D\u306E\u307E\u307E\u4E0A\u304B\u3089\u9806\u306B\u4F7F\u7528\uFF09`;
+    for (const b of document.querySelectorAll("#pickSeg button")) b.classList.toggle("on", b.dataset.pick === state.pickMode);
+    $("#modeHint").textContent = `\u30D1\u30FC\u30C6\u30A3\u30FC\u6700\u5927${PARTY_MAX}\u4F53\u3002\u5BFE\u6226\u3067\u306F${PICK[state.mode]}\u4F53\u3092\u9078\u51FA\uFF08${PICK[state.mode]}\u4F53\u4EE5\u4E0B\u306A\u3089\u5168\u54E1\uFF09`;
+    $("#pickHint").textContent = state.pickMode === "manual" ? `\u5404\u30C1\u30FC\u30E0\u306E\u30A2\u30A4\u30B3\u30F3\u3092\u30BF\u30C3\u30D7\u3057\u3066${PICK[state.mode]}\u4F53\u3092\u9078\u3073\u307E\u3059\u3002\u9078\u3093\u3060\u9806\u306B\u51FA\u5834\uFF08\u6700\u521D\u304C\u5148\u767A\uFF09` : "\u304A\u4E92\u3044\u306E\u30D1\u30FC\u30C6\u30A3\u30FC\u3092\u898B\u3066\u3001AI\u304C\u6700\u3082\u826F\u3044\u9078\u51FA\u3092\u3057\u307E\u3059";
     const ns = $("#nBattles");
     if (![...ns.options].some((o) => o.value === String(state.n))) state.n = 500;
     ns.value = String(state.n);
@@ -653,10 +1114,24 @@
   function renderTeam(t) {
     const team = state.teams[t];
     const bar = $(`#team${t} .partybar`);
-    bar.innerHTML = `<div class="picons">${team.map((s, i) => `<button class="iconpick" data-i="${i}" title="${esc(L.speciesById.get(s.species)?.ja || "")}">${iconHTML(slotIcon(s))}</button>`).join("")}${Array.from({ length: PARTY_MAX - team.length }, () => '<span class="iconempty"></span>').join("")}</div>
-		<button class="mini partyBtn">\u4FDD\u5B58\u30FB\u547C\u3073\u51FA\u3057</button>`;
+    const manual = state.pickMode === "manual";
+    const need = Math.min(pickCount(), team.length);
+    const nPicked = team.filter((s) => s.pick > 0).length;
+    const badge = (s) => {
+      if (!manual || !s.pick) return "";
+      return `<span class="pbadge ${s.pick <= leadCount() ? "lead" : ""}">${s.pick <= leadCount() ? "\u5148\u767A" : s.pick}</span>`;
+    };
+    const pickHead = !manual ? "" : team.length <= pickCount() ? `<div class="pickhead">\u9078\u51FA: ${team.length}\u4F53\u4EE5\u4E0B\u306A\u306E\u3067\u5168\u54E1\u51FA\u5834\uFF08\u30BF\u30C3\u30D7\u3057\u305F\u9806\u304C\u5148\u306B\u51FA\u307E\u3059\uFF09</div>` : `<div class="pickhead ${nPicked === need ? "ok" : ""}">\u9078\u51FA <b>${nPicked}/${need}</b>\u3000\u30A2\u30A4\u30B3\u30F3\u3092\u30BF\u30C3\u30D7\u3057\u3066\u9078\u3076\uFF08\u6700\u521D\u306E${leadCount() === 2 ? "2\u4F53" : "1\u4F53"}\u304C\u5148\u767A\uFF09</div>`;
+    bar.innerHTML = `${pickHead}<div class="picons ${manual ? "manual" : ""}">${team.map((s, i) => `<button class="iconpick ${manual ? s.pick ? "picked" : "unpicked" : ""}" data-i="${i}" title="${esc(L.speciesById.get(s.species)?.ja || "")}" aria-pressed="${manual ? !!s.pick : false}">${iconHTML(slotIcon(s))}${badge(s)}</button>`).join("")}${Array.from({ length: PARTY_MAX - team.length }, () => '<span class="iconempty"></span>').join("")}</div>
+		<button class="mini ocrBtn">\u{1F4F7} \u30B9\u30AF\u30B7\u30E7\u304B\u3089</button><button class="mini partyBtn">\u4FDD\u5B58\u30FB\u547C\u3073\u51FA\u3057</button>`;
     for (const b of bar.querySelectorAll(".iconpick")) {
       b.addEventListener("click", () => {
+        if (manual) {
+          togglePick(t, +b.dataset.i);
+          renderTeam(t);
+          saveState();
+          return;
+        }
         const key = `${t}-${b.dataset.i}`;
         ui.open.add(key);
         renderTeam(t);
@@ -665,6 +1140,7 @@
       });
     }
     bar.querySelector(".partyBtn").addEventListener("click", () => openParties(t));
+    bar.querySelector(".ocrBtn").addEventListener("click", () => openOcr(t));
     const box = $(`#team${t} .slots`);
     box.innerHTML = "";
     team.forEach((slot, i) => box.appendChild(renderSlot(t, i)));
@@ -821,6 +1297,7 @@
     });
     $(".del", el).addEventListener("click", () => {
       state.teams[t].splice(i, 1);
+      renumberPicks(state.teams[t]);
       ui.open.clear();
       rerender();
     });
@@ -926,9 +1403,20 @@
           return;
         }
       }
+      if (state.pickMode === "manual" && n > pickCount()) {
+        const got = state.teams[t].filter((s) => s.pick > 0).length;
+        if (got !== pickCount()) {
+          alert(`\u30C1\u30FC\u30E0${"AB"[t]}\u306E\u9078\u51FA\u3092${pickCount()}\u4F53\u9078\u3093\u3067\u304F\u3060\u3055\u3044\uFF08\u73FE\u5728${got}\u4F53\uFF09\u3002\u4E0A\u306E\u30A2\u30A4\u30B3\u30F3\u3092\u30BF\u30C3\u30D7\u3059\u308B\u3068\u9078\u3079\u307E\u3059\u3002`);
+          state.tab = t;
+          renderTabs();
+          $(`#team${t} .partybar`).scrollIntoView({ behavior: "smooth", block: "center" });
+          return;
+        }
+      }
     }
     const seed = parseInt($("#seed").value, 10) || Math.floor(Math.random() * 1e9);
     const cfg = { mode: state.mode, n: state.n, seed, teams: state.teams.map((t) => t.map(payloadSet)) };
+    if (state.pickMode === "manual") cfg.picks = state.teams.map(manualPicks);
     const chunk = cfg.mode === "doubles" ? 10 : 25;
     const tasks = [];
     for (let start = 0, id = 1; start < cfg.n; start += chunk, id++) tasks.push({ taskId: id, start, count: Math.min(chunk, cfg.n - start) });
@@ -1026,7 +1514,8 @@
     if (!picks) return "";
     const doubles = cfg.mode === "doubles";
     const leadN = doubles ? 2 : 1;
-    let html = '<h3>AI\u306E\u9078\u51FA</h3><div class="selbox">';
+    const manual = !!cfg.picks;
+    let html = `<h3>${manual ? "\u9078\u51FA\uFF08\u81EA\u5206\u3067\u9078\u3093\u3060\u3082\u306E\uFF09" : "AI\u306E\u9078\u51FA"}</h3><div class="selbox">`;
     for (let t = 0; t < 2; t++) {
       const team = cfg.teams[t];
       const p = picks[t] || [];
@@ -1035,7 +1524,7 @@
 			<div class="selmons">${p.map((i, k) => `<span class="selmon ${k < leadN ? "lead" : ""}">${iconHTML(payloadIcon(team[i]))}<small>${k < leadN ? "\u5148\u767A" : "\u63A7\u3048"}</small><span>${esc(jaSpeciesName(team[i].species))}</span></span>`).join("")}
 			${out.length ? `<span class="selout">\u9078\u51FA\u5916: ${out.map((i) => esc(jaSpeciesName(team[i].species))).join("\u30FB")}</span>` : ""}</div></div>`;
     }
-    html += '</div><p class="hint">\u9078\u51FA\u306F\u4E21\u30C1\u30FC\u30E0\u306EAI\u304C\u304A\u4E92\u3044\u306E6\u4F53\u3092\u898B\u3066\u6C7A\u3081\u307E\u3059\uFF08\u76F8\u6027\u306E\u7DCF\u5F53\u305F\u308A\u304B\u3089\u3001\u8AAD\u307F\u5408\u3044\u3067\u6700\u3082\u826F\u3044\u7D44\u307F\u5408\u308F\u305B\uFF09\u3002\u540C\u3058\u8A2D\u5B9A\u306A\u3089\u6BCE\u56DE\u540C\u3058\u9078\u51FA\u3067\u3059\u3002</p>';
+    html += manual ? '</div><p class="hint">\u9078\u3093\u3060\u9806\u306B\u51FA\u5834\u3057\u307E\u3059\uFF08\u5148\u767A\u306E\u3042\u3068\u306F\u3001AI\u304C\u72B6\u6CC1\u306B\u5FDC\u3058\u3066\u4EA4\u4EE3\u5148\u3092\u9078\u3073\u307E\u3059\uFF09\u3002</p>' : '</div><p class="hint">\u9078\u51FA\u306F\u4E21\u30C1\u30FC\u30E0\u306EAI\u304C\u304A\u4E92\u3044\u306E6\u4F53\u3092\u898B\u3066\u6C7A\u3081\u307E\u3059\uFF08\u76F8\u6027\u306E\u7DCF\u5F53\u305F\u308A\u304B\u3089\u3001\u8AAD\u307F\u5408\u3044\u3067\u6700\u3082\u826F\u3044\u7D44\u307F\u5408\u308F\u305B\uFF09\u3002\u540C\u3058\u8A2D\u5B9A\u306A\u3089\u6BCE\u56DE\u540C\u3058\u9078\u51FA\u3067\u3059\u3002</p>';
     return html;
   }
   function renderResult(r, cfg, log, elapsed, cancelled) {
