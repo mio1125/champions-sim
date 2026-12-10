@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2f6fde">
+<meta name="description" content="ポケモンチャンピオンズのマッチアップを自動で何千戦も対戦させて勝率を出すシミュレーター">
+<title>チャンピオンズ対戦シミュレーター</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23e0534a'/%3E%3Cpath d='M2 32h60a30 30 0 0 1-60 0z' fill='%23fff'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%23fff' stroke='%23222' stroke-width='5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <h1>ポケモンチャンピオンズ 対戦シミュレーター</h1>
+  <p class="sub">指定したポケモン同士を自動で何千戦も対戦させ、勝率などを集計します</p>
+  <div class="badges"><span class="badge" id="regBadge">読み込み中…</span><span class="badge muted">エンジン: Pokémon Showdown（champions）</span><span class="badge muted" id="usageBadge"></span></div>
+</header>
+
+<main>
+  <section class="panel settings">
+    <div class="field wide">
+      <span class="lbl">形式</span>
+      <div class="seg" id="modeSeg">
+        <button data-mode="singles" class="on">シングル</button>
+        <button data-mode="doubles">ダブル</button>
+      </div>
+      <small class="hint" id="modeHint"></small>
+    </div>
+    <div class="field">
+      <label for="nBattles">対戦数</label>
+      <select id="nBattles">
+        <option>100</option><option>300</option><option selected>500</option><option>1000</option><option>3000</option><option>5000</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="seed">乱数シード（再現用）</label>
+      <input id="seed" type="number" inputmode="numeric" min="1" placeholder="空欄=毎回ランダム">
+    </div>
+    <div class="tools">
+      <button id="sampleBtn" class="ghost">サンプル</button>
+      <button id="swapBtn" class="ghost">A⇄B</button>
+      <button id="shareBtn" class="ghost">URLで共有</button>
+      <button id="importBtn" class="ghost">テキスト入出力</button>
+    </div>
+  </section>
+
+  <div class="teamtabs" id="teamTabs">
+    <button data-t="0" class="on a"><span class="dot a"></span> チームA</button>
+    <button data-t="1" class="b"><span class="dot b"></span> チームB</button>
+  </div>
+  <section class="teams">
+    <div class="team" id="team0"><h2><span class="dot a"></span>チームA</h2><div class="partybar"></div><div class="warns teamwarn"></div><div class="slots"></div></div>
+    <div class="team" id="team1" hidden><h2><span class="dot b"></span>チームB</h2><div class="partybar"></div><div class="warns teamwarn"></div><div class="slots"></div></div>
+  </section>
+
+  <section class="panel results" id="results" hidden>
+    <div id="resultBody"></div>
+  </section>
+
+  <section class="panel notes">
+    <details>
+      <summary>計算の前提・AIの方針</summary>
+      <ul>
+        <li>計算はすべてこの端末のブラウザ内で行います（サーバーへの送信なし）。対戦数が多いと時間がかかります。</li>
+        <li>対戦の処理（ダメージ計算式・乱数・急所・追加効果・技/特性/持ち物の効果・メガシンカ）は Pokémon Showdown のチャンピオンズ用実装で行います。Lv50、個体値31固定、能力ポイントは合計66・各32まで。</li>
+        <li>使えるポケモン・技・特性・持ち物はレギュレーション <span id="regText">M-D</span> に基づいて表示・チェックします。同じポケモン・同じ持ち物は1チーム1つまで。</li>
+        <li>ポケモンを追加すると、特性・持ち物・性格・能力ポイント・技を Smogon の使用率統計（チャンピオンズの対戦データ）で最も採用率の高いものに自動で入力します。統計にないポケモンは Showdown の型、それもなければ種族値から入力します。</li>
+        <li>選出: パーティー6体からシングルは3体・ダブルは4体を、両チームのAIがお互いの6体を見て選びます（全組み合わせの相性を計算し、相手の選出の読み合いまで含めて最も良いもの）。</li>
+        <li>行動は両チームとも同じAIが選びます。毎ターン、自分の行動（技と対象・交代・メガシンカ）の全候補について、相手の最善の行動を予想した上で1ターン先を読み、その後の打ち合いの有利不利まで含めて最も良い手を選びます。タイプ相性・特性（ふゆう等）・持ち物・素早さ・優先度・天候・トリックルームなどを考慮します。</li>
+        <li>不利な対面では交代し、メガストーンを持っていれば有利なタイミングでメガシンカします（1チーム1回）。</li>
+        <li>乱数シードを入れると、同じ設定・同じシードで毎回まったく同じ結果になります（結果の再現・比較用）。空欄なら毎回変わります。150ターンを超えたら引き分け。</li>
+      </ul>
+    </details>
+  </section>
+  <footer class="hint" style="text-align:center;padding:4px 8px 8px">
+    非公式のファンツールです。任天堂・株式会社ポケモン・株式会社ゲームフリークとは関係ありません。<br>
+    対戦エンジン: <a href="https://github.com/smogon/pokemon-showdown" target="_blank" rel="noopener">Pokémon Showdown</a>（MIT License）／ 日本語名: <a href="https://pokeapi.co/" target="_blank" rel="noopener">PokeAPI</a><br>
+    アイコン: <a href="https://play.pokemonshowdown.com/" target="_blank" rel="noopener">Pokémon Showdown</a> ／ 採用率: <a href="https://www.smogon.com/stats/" target="_blank" rel="noopener">Smogon 使用率統計</a>
+  </footer>
+</main>
+
+<div class="runbar">
+  <div class="prog">
+    <div class="bar"><div class="fill" id="progFill"></div></div>
+    <div class="ptext" id="progText">準備中…</div>
+  </div>
+  <button id="cancelBtn" class="ghost" hidden>中止</button>
+  <button id="runBtn" class="primary" disabled>対戦開始</button>
+</div>
+
+<div class="picker" id="picker" hidden>
+  <div class="phead">
+    <input id="pickQ" type="search" placeholder="名前で検索（ひらがな可）" autocomplete="off" enterkeyhint="search">
+    <button class="ghost" id="pickClose">閉じる</button>
+  </div>
+  <div class="ptitle" id="pickTitle"></div>
+  <ul id="pickList"></ul>
+</div>
+
+<dialog id="ioDialog">
+  <form method="dialog" class="io">
+    <h3>テキストで入出力（Showdown形式）</h3>
+    <p class="hint">Pokémon Showdown のチーム形式テキストを貼り付けて読み込めます。能力ポイントは「EVs:」「SPs:」の行から読み取ります（33以上は努力値とみなして換算）。</p>
+    <div class="ioRow">
+      <label><input type="radio" name="ioTeam" value="0" checked> チームA</label>
+      <label><input type="radio" name="ioTeam" value="1"> チームB</label>
+    </div>
+    <textarea id="ioText" rows="12" spellcheck="false" autocapitalize="off"></textarea>
+    <div class="ioBtns">
+      <button type="button" id="exportBtn" class="ghost">書き出す</button>
+      <button type="button" id="doImportBtn" class="primary">読み込む</button>
+      <button value="close" class="ghost">閉じる</button>
+    </div>
+    <p id="ioMsg" class="hint"></p>
+  </form>
+</dialog>
+
+<dialog id="partyDialog">
+  <div class="io">
+    <h3 id="partyTitle">パーティー</h3>
+    <p class="hint">パーティーはこの端末のブラウザに保存されます。</p>
+    <div class="ioRow">
+      <input id="partyName" type="text" maxlength="40" placeholder="名前">
+      <button type="button" id="partySaveBtn" class="primary">保存</button>
+    </div>
+    <div id="partyList" class="partylist"></div>
+    <div class="ioBtns"><button type="button" id="partyClose" class="ghost">閉じる</button></div>
+  </div>
+</dialog>
+
+<script src="app.js"></script>
+</body>
+</html>

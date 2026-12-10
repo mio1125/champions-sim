@@ -1,0 +1,230 @@
+:root {
+  --bg: #f3f4f7;
+  --panel: #ffffff;
+  --text: #1d2330;
+  --muted: #667085;
+  --line: #dfe3ea;
+  --accent: #2f6fde;
+  --accent-ink: #ffffff;
+  --a: #e0534a;
+  --b: #2f6fde;
+  --draw: #9aa3b2;
+  --warn-bg: #fff4e5;
+  --warn: #9a5b00;
+  --chip: #eef1f6;
+  --shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .08);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12151c; --panel: #1b2029; --text: #e6e9ef; --muted: #98a2b3; --line: #2c3340;
+    --accent: #5b8ff0; --a: #f0726a; --b: #5b8ff0; --draw: #6b7383;
+    --warn-bg: #3a2c12; --warn: #f3c26b; --chip: #262d39; --shadow: none;
+  }
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font-family: system-ui, -apple-system, "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+  font-size: 15px; line-height: 1.5;
+  padding-bottom: calc(76px + var(--safe-b));
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+/* iOS で入力時に拡大されないよう 16px */
+input, select, textarea { font-size: 16px; }
+
+.topbar { padding: 14px 16px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+h1 { font-size: 18px; margin: 0; line-height: 1.3; }
+.sub { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
+.badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.badge { background: var(--accent); color: var(--accent-ink); padding: 1px 9px; border-radius: 999px; font-size: 11.5px; }
+.badge.muted { background: var(--chip); color: var(--muted); }
+
+main { max-width: 1200px; margin: 0 auto; padding: 12px 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; box-shadow: var(--shadow); }
+
+.settings { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+.field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.field.wide { grid-column: 1 / -1; }
+.field > label, .lbl { font-size: 12px; color: var(--muted); }
+select, input[type=number], input[type=text], input[type=search] {
+  width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; min-width: 0; min-height: 40px;
+}
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg button { flex: 1; border: 0; background: transparent; padding: 9px 8px; cursor: pointer; min-height: 40px; }
+.seg button.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.tools { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
+button.primary { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 10px; padding: 10px 18px; cursor: pointer; font-weight: 700; min-height: 44px; }
+button.primary:disabled { opacity: .5; }
+button.ghost { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; cursor: pointer; min-height: 40px; }
+button.mini { background: var(--chip); border: 0; border-radius: 8px; padding: 5px 10px; font-size: 13px; cursor: pointer; min-height: 32px; }
+
+/* チーム切り替えタブ（スマホ） */
+.teamtabs { display: flex; gap: 6px; position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 6px 0; }
+.teamtabs button { flex: 1; border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: 8px; font-weight: 600; min-height: 40px; }
+.teamtabs button.on.a { border-color: var(--a); color: var(--a); box-shadow: inset 0 -3px 0 var(--a); }
+.teamtabs button.on.b { border-color: var(--b); color: var(--b); box-shadow: inset 0 -3px 0 var(--b); }
+.teams { display: grid; gap: 12px; }
+.team h2 { font-size: 16px; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
+.team[hidden] { display: none; }
+.dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; flex: none; }
+.dot.a { background: var(--a); }
+.dot.b { background: var(--b); }
+.slots { display: grid; gap: 10px; }
+.slot { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; box-shadow: var(--shadow); }
+.slot-head { display: flex; gap: 8px; align-items: center; }
+.slot-head .num { font-weight: 700; color: var(--muted); width: 1.2em; flex: none; }
+.pickbtn {
+  flex: 1; min-width: 0; text-align: left; background: var(--bg); border: 1px solid var(--line); border-radius: 8px;
+  padding: 8px 10px; min-height: 40px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pickbtn.big { font-weight: 700; }
+.pickbtn.empty { color: var(--muted); font-weight: 400; }
+.types { display: flex; gap: 3px; flex: none; }
+.type { font-size: 11px; padding: 1px 6px; border-radius: 4px; color: #fff; white-space: nowrap; }
+.iconbtn { border: 0; background: var(--chip); border-radius: 8px; width: 36px; height: 36px; flex: none; cursor: pointer; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.row2 .full { grid-column: 1 / -1; }
+.spbox { margin-top: 8px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.spcell { display: flex; flex-direction: column; align-items: stretch; gap: 1px; text-align: center; }
+.spcell .lab { font-size: 11px; color: var(--muted); }
+.spcell .lab.plus { color: var(--a); font-weight: 700; }
+.spcell .lab.minus { color: var(--b); font-weight: 700; }
+.spcell input { text-align: center; padding: 6px 2px; }
+.spcell .val { font-size: 12.5px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.sprow { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+.sprow .rem.over { color: var(--a); font-weight: 700; }
+.base { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+.moves { margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.move .pickbtn { width: 100%; display: block; }
+.move .info { font-size: 11px; color: var(--muted); min-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; margin-top: 1px; }
+.mega { margin-top: 6px; font-size: 12px; color: var(--muted); }
+.warns { margin-top: 6px; background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 5px 8px; font-size: 12.5px; }
+.warns:empty { display: none; }
+.addslot { width: 100%; border: 1px dashed var(--line); background: transparent; border-radius: 12px; padding: 12px; color: var(--muted); cursor: pointer; }
+
+/* 下部の実行バー */
+.runbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--panel); border-top: 1px solid var(--line);
+  padding: 10px 16px calc(10px + var(--safe-b)); display: flex; gap: 10px; align-items: center;
+}
+.runbar .prog { flex: 1; min-width: 0; }
+.runbar .bar { height: 8px; background: var(--chip); border-radius: 999px; overflow: hidden; }
+.runbar .fill { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.runbar .ptext { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.runbar .primary { flex: none; }
+
+/* 結果 */
+.headline { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.stat { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+.stat .k { font-size: 12px; color: var(--muted); }
+.stat .v { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.stat .s { font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }
+.stat.a .v { color: var(--a); }
+.stat.b .v { color: var(--b); }
+.winbar { display: flex; height: 22px; border-radius: 6px; overflow: hidden; margin: 10px 0 4px; font-size: 12px; color: #fff; }
+.winbar div { display: flex; align-items: center; justify-content: center; min-width: 0; overflow: hidden; white-space: nowrap; }
+.winbar .a { background: var(--a); }
+.winbar .d { background: var(--draw); }
+.winbar .b { background: var(--b); }
+.verdict { font-size: 16px; font-weight: 700; margin: 4px 0 10px; }
+h3 { font-size: 15px; margin: 16px 0 8px; }
+.hist { width: 100%; height: 140px; display: block; }
+.hist rect { fill: var(--accent); }
+.hist text { fill: var(--muted); font-size: 11px; }
+.moncards { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.moncard { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.moncard .nm { font-weight: 700; display: flex; align-items: center; gap: 6px; }
+.moncard .it { font-size: 12px; color: var(--muted); }
+.moncard .nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 6px 0 4px; text-align: center; }
+.moncard .nums b { display: block; font-size: 16px; font-variant-numeric: tabular-nums; }
+.moncard .nums span { font-size: 11px; color: var(--muted); }
+.moncard .mv { font-size: 12.5px; color: var(--muted); }
+pre.log { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; max-height: 60vh; overflow: auto; font-size: 12.5px; white-space: pre-wrap; margin: 6px 0 0; }
+.hint { color: var(--muted); font-size: 12.5px; margin: 4px 0; }
+.err { color: var(--a); font-weight: 600; }
+.notes ul { margin: 6px 0 0; padding-left: 20px; color: var(--muted); font-size: 13.5px; }
+.notes summary, details > summary { cursor: pointer; font-weight: 600; }
+
+/* 全画面の検索ピッカー */
+.picker { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; flex-direction: column; }
+.picker[hidden] { display: none; }
+.picker .phead { display: flex; gap: 8px; align-items: center; padding: 10px 12px; background: var(--panel); border-bottom: 1px solid var(--line); padding-top: calc(10px + env(safe-area-inset-top, 0px)); }
+.picker .phead input { flex: 1; }
+.picker .ptitle { font-size: 12px; color: var(--muted); padding: 6px 14px 0; }
+.picker ul { list-style: none; margin: 0; padding: 0 0 calc(20px + var(--safe-b)); overflow-y: auto; flex: 1; -webkit-overflow-scrolling: touch; }
+.picker li { padding: 10px 14px; border-bottom: 1px solid var(--line); cursor: pointer; display: flex; align-items: center; gap: 8px; }
+.picker li:active, .picker li.sel { background: var(--chip); }
+.picker li .main { flex: 1; min-width: 0; }
+.picker li .main b { font-weight: 600; }
+.picker li .main small { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picker .more { color: var(--muted); font-size: 12.5px; padding: 10px 14px; }
+
+dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); width: min(720px, 94vw); padding: 14px; }
+dialog::backdrop { background: rgba(0, 0, 0, .4); }
+.io h3 { margin: 0 0 6px; }
+.io textarea { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+.ioRow, .ioBtns { display: flex; gap: 10px; align-items: center; margin: 8px 0; flex-wrap: wrap; }
+.ioBtns { justify-content: flex-end; }
+.toast { position: fixed; left: 50%; bottom: calc(90px + var(--safe-b)); transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 999px; font-size: 13px; z-index: 60; }
+
+/* ポケモンのアイコン（Showdown のアイコン一覧画像から切り出し） */
+.pi { display: inline-block; flex: none; background-image: url(sprites/pokemonicons-sheet.png); background-repeat: no-repeat; image-rendering: pixelated; vertical-align: middle; }
+.partybar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.picons { display: flex; gap: 2px; flex-wrap: wrap; flex: 1; min-width: 0; }
+.iconpick { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 0; cursor: pointer; line-height: 0; }
+.iconempty { display: inline-block; width: 50px; height: 38px; border: 1px dashed var(--line); border-radius: 8px; }
+.iconbtn2 { border: 0; background: transparent; padding: 0; cursor: pointer; line-height: 0; flex: none; }
+.teamwarn { margin: 0 0 8px; }
+.summary { display: flex; width: 100%; margin-top: 6px; border: 0; background: transparent; text-align: left; color: var(--muted); font-size: 12.5px; cursor: pointer; padding: 2px 0; gap: 6px; }
+.summary .chev { margin-left: auto; flex: none; color: var(--accent); }
+/* アイコンで選ぶピッカー */
+.picker ul.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); align-content: start; gap: 4px; padding: 6px 8px calc(20px + var(--safe-b)); }
+.picker ul.grid li { flex-direction: column; gap: 0; padding: 4px 2px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); position: relative; text-align: center; }
+.picker ul.grid li.dis { opacity: .35; cursor: default; }
+.picker ul.grid li.more { grid-column: 1 / -1; border: 0; background: transparent; }
+.picker ul.grid .gname { font-size: 11px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.picker ul.grid .gbadge { position: absolute; top: 2px; right: 3px; font-size: 9.5px; color: var(--muted); }
+/* 保存したパーティー */
+.partylist { display: grid; gap: 6px; max-height: 55vh; overflow-y: auto; }
+.partyrow { display: flex; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; }
+.partyrow .pmain { flex: 1; min-width: 0; }
+.partyrow .pmain small { display: block; color: var(--muted); font-size: 11.5px; }
+.partyrow .pbtns { display: flex; gap: 4px; flex: none; }
+#partyName { flex: 1; min-width: 0; }
+/* 選出結果 */
+.selbox { display: grid; gap: 8px; }
+.selrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.selmons { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; flex: 1; min-width: 0; }
+.selmon { display: inline-flex; flex-direction: column; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 2px 6px; font-size: 11.5px; line-height: 1.2; }
+.selmon.lead { border-color: var(--accent); }
+.selmon small { color: var(--muted); font-size: 10px; }
+.selout { color: var(--muted); font-size: 12px; }
+.moncard .nm .pi { margin: -6px 0; }
+
+/* PC など広い画面では両チームを横に並べる */
+@media (min-width: 900px) {
+  .settings { grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: end; }
+  .teamtabs { display: none; }
+  .teams { grid-template-columns: 1fr 1fr; }
+  .team[hidden] { display: block; }
+  .headline { grid-template-columns: repeat(4, 1fr); }
+  .moncards { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 480px) {
+  /* スマホ: パーティーのアイコンを1列6体に収める */
+  .iconpick .pi, .iconbtn2 .pi { transform: scale(.85); margin: -2px -3px; }
+  .iconempty { width: 42px; height: 32px; }
+  .partybar .picons { flex: 1 1 100%; flex-wrap: nowrap; justify-content: space-between; }
+  .partybar .partyBtn { margin-left: auto; }
+  .slot-head { gap: 4px; }
+}
+@media (max-width: 380px) {
+  main { padding: 10px 12px; }
+  .spbox { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 899px) {
+  .team h2 { display: none; }
+}
